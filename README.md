@@ -2,7 +2,7 @@
 
 An interactive web-based 3D lunar GIS platform for inspecting **ISRO Chandrayaan-2** orbital imagery (**TMC-2**, **OHRC**, and **IIRS** in PDS4 format). It combines photometric correction, 2.5D/3D terrain reconstruction, Vikram-inspired safe landing-site hazard classification, and print-ready PDF mission reporting inside a lightweight Flask + Docker application.
 
-> **Live Demo:** `https://<your-render-service>.onrender.com` *(update after Render deployment)*  
+> **Live Demo:** 'https://lunar-mapper.onrender.com/' 
 > **Source Data:** ISRO PRADAN (ISSDC) — Chandrayaan-2 PDS4 Level-2 products
 
 ---
