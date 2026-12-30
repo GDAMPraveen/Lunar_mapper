@@ -1,0 +1,27 @@
+# Virtual environments & Python cache
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Large raw PDS4 datasets (keep samples/ tracked for built-in presets)
+data/
+*.img
+*.qub
+!samples/**
+
+# Runtime cache & user uploads
+static/outputs/*
+!static/outputs/.gitkeep
+uploads/*
+!uploads/.gitkeep
+
+# Local scratch & OS/editor files
+code_dump.txt
+project_info.txt
+.env
+.vscode/
+.DS_Store
+Thumbs.db

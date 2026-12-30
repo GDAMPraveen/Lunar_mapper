@@ -1,0 +1,1697 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ISRO Chandrayaan-2 | 3D Lunar Mapper</title>
+
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <script>
+        window.CESIUM_BASE_URL = "https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/";
+    </script>
+    <script src="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Cesium.js"></script>
+    <link rel="stylesheet" href="https://cesium.com/downloads/cesiumjs/releases/1.114/Build/Cesium/Widgets/widgets.css">
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <style>
+        html, body { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; background-color: #020617; }
+        #cesiumContainer, .cesium-viewer, .cesium-viewer-container, .cesium-widget, canvas {
+            width: 100% !important; height: 100% !important; margin: 0 !important; padding: 0 !important;
+        }
+        .cesium-widget-credits { font-size: 9px !important; opacity: 0.55; }
+        #infoPanel::-webkit-scrollbar { width: 5px; }
+        #infoPanel::-webkit-scrollbar-track { background: transparent; }
+        #infoPanel::-webkit-scrollbar-thumb { background: #334155; border-radius: 10px; }
+        .status-dot { animation: statusPulse 2s ease-in-out infinite; }
+        @keyframes statusPulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
+        .panel-card { background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(51, 65, 85, 0.75); border-radius: 12px; padding: 12px; }
+        .loader { width: 42px; height: 42px; border-radius: 50%; border: 3px solid #1e293b; border-top-color: #22d3ee; animation: spin 0.9s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        details > summary { list-style: none; cursor: pointer; }
+        details > summary::-webkit-details-marker { display: none; }
+        input[type="range"] { accent-color: #22d3ee; }
+    </style>
+</head>
+
+<body class="flex h-screen w-screen overflow-hidden bg-slate-950 text-slate-200 font-sans">
+
+    <!-- INITIAL LOADING SCREEN -->
+    <div id="loadingScreen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950 transition-opacity duration-500">
+        <div class="text-center">
+            <div class="loader mx-auto mb-4"></div>
+            <p class="text-cyan-400 text-xs uppercase tracking-[0.25em] font-bold">Chandrayaan-2 Lunar Mapper</p>
+            <p class="text-slate-500 text-xs mt-1.5">Initializing 3D IAU lunar ellipsoid...</p>
+        </div>
+    </div>
+
+    <!-- MOBILE SIDEBAR TOGGLE -->
+    <button id="mobileToggleBtn" class="md:hidden fixed top-3 left-3 z-40 px-3 py-1.5 rounded-lg bg-slate-900/90 border border-slate-700 text-xs font-semibold text-cyan-300 shadow-lg">
+        Controls
+    </button>
+
+    <!-- SIDEBAR -->
+    <aside id="infoPanel" class="fixed md:static inset-y-0 left-0 w-[340px] sm:w-[375px] h-full flex-shrink-0 z-30 flex flex-col p-4 bg-slate-900/95 backdrop-blur-md border-r border-slate-800 overflow-y-auto space-y-3.5 transition-transform duration-200 -translate-x-full md:translate-x-0">
+
+        <!-- HEADER -->
+        <div class="flex items-start justify-between gap-2 pt-6 md:pt-0">
+            <div>
+                <p class="text-[10px] uppercase tracking-[0.22em] text-cyan-400 font-bold">ISRO Chandrayaan-2</p>
+                <h1 class="text-lg font-bold text-white tracking-tight leading-snug">3D Lunar Surface GIS</h1>
+            </div>
+            <button id="mobileCloseBtn" class="md:hidden text-slate-400 hover:text-white text-sm px-2 py-1">✕</button>
+        </div>
+
+        <div class="flex items-center justify-between text-[10px]">
+            <div class="flex items-center gap-1.5">
+                <span id="healthDot" class="status-dot w-2 h-2 rounded-full bg-emerald-400"></span>
+                <span id="healthLabel" class="uppercase tracking-widest text-emerald-400 font-semibold">Pipeline Ready</span>
+            </div>
+            <span class="text-slate-500">ISRO PRADAN Data</span>
+        </div>
+
+        <!-- ERROR / STATUS BANNER -->
+        <div id="errorBanner" class="hidden rounded-lg border border-rose-500/40 bg-rose-950/60 px-3 py-2 text-[11px] text-rose-200 flex items-start justify-between gap-2">
+            <span id="errorText"></span>
+            <button id="errorClose" class="text-rose-300 hover:text-white font-bold leading-none">✕</button>
+        </div>
+        <div id="warningBanner" class="hidden rounded-lg border border-amber-500/40 bg-amber-950/50 px-3 py-2 text-[10.5px] text-amber-200 flex items-start justify-between gap-2">
+            <ul id="warningList" class="space-y-0.5 list-disc pl-3.5"></ul>
+            <button id="warningClose" class="text-amber-300 hover:text-white font-bold leading-none">✕</button>
+        </div>
+
+        <!-- 1. SAMPLE PRESETS -->
+        <section class="panel-card space-y-2.5">
+            <div class="flex items-center justify-between">
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Sample Datasets</h2>
+                <span class="text-[9px] text-slate-500">Mare + Crater Focus</span>
+            </div>
+            <div id="presetList" class="grid grid-cols-1 gap-1.5">
+                <p class="text-[11px] text-slate-500">Loading presets...</p>
+            </div>
+        </section>
+
+        <!-- 2. CUSTOM UPLOAD -->
+        <details class="panel-card">
+            <summary class="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-300">
+                <span>Custom PDS4 Upload</span>
+                <span id="uploadCapBadge" class="text-[9px] font-normal text-slate-500">Max 100 MB</span>
+            </summary>
+            <div class="mt-2.5 space-y-2">
+                <p id="uploadHintNote" class="text-[9.5px] text-slate-400 leading-tight">
+                    Upload a cropped PRADAN <code>.zip</code> archive, or an unzipped <code>.xml</code> + <code>.img/.qub</code> pair (≤ 100 MB). Full 1–3 GB strips must be cropped locally first.
+                </p>
+                <div>
+                    <label class="block text-[10px] text-cyan-300 mb-1">PRADAN Archive (.zip, optional)</label>
+                    <input type="file" id="zipInput" accept=".zip" class="w-full text-[10px] text-slate-300 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-cyan-900/80 file:text-cyan-100 hover:file:bg-cyan-800 bg-slate-950 rounded p-1 border border-slate-800"/>
+                </div>
+                <div class="text-center text-[9px] uppercase tracking-widest text-slate-600">— or pair —</div>
+                <div>
+                    <label class="block text-[10px] text-slate-400 mb-1">Metadata (.xml)</label>
+                    <input type="file" id="xmlInput" accept=".xml" class="w-full text-[10px] text-slate-300 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-slate-800 file:text-slate-100 hover:file:bg-slate-700 bg-slate-950 rounded p-1 border border-slate-800"/>
+                </div>
+                <div>
+                    <label class="block text-[10px] text-slate-400 mb-1">Raw Binary (.img or .qub)</label>
+                    <input type="file" id="imgInput" accept=".img,.qub,.bin,.zip" class="w-full text-[10px] text-slate-300 file:mr-2 file:py-1 file:px-2 file:rounded file:border-0 file:bg-slate-800 file:text-slate-100 hover:file:bg-slate-700 bg-slate-950 rounded p-1 border border-slate-800"/>
+                </div>
+                <button id="uploadRunBtn" class="w-full bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white font-semibold py-1.5 rounded-lg text-xs transition-colors">
+                    Run Custom Upload
+                </button>
+            </div>
+        </details>
+
+        <!-- 3. PIPELINE PARAMETERS -->
+        <section class="panel-card space-y-2.5">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Pipeline Parameters</h2>
+
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label for="methodSelect" class="block text-[10px] text-slate-400 mb-1">Photometric Model</label>
+                    <select id="methodSelect" class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-cyan-500">
+                        <option value="lunar_lambert">Lunar-Lambert</option>
+                        <option value="lommel_seeliger">Lommel-Seeliger</option>
+                        <option value="lambert">Lambert</option>
+                        <option value="raw">Raw (None)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="stretchSelect" class="block text-[10px] text-slate-400 mb-1">Display Stretch</label>
+                    <select id="stretchSelect" class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-cyan-500">
+                        <option value="enhanced">Enhanced (1–99%)</option>
+                        <option value="physical">Physical (Shared)</option>
+                    </select>
+                </div>
+            </div>
+
+            <p id="stretchHint" class="text-[10px] text-slate-500 leading-tight">
+                Global percentile stretch for crisp detail. Switch to Physical to compare brightness gains across models.
+            </p>
+
+            <div>
+                <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
+                    <label for="incidenceInput">Sun Incidence Override (°)</label>
+                    <span id="incidenceSourceTag" class="text-[9px] text-slate-500">Auto (XML)</span>
+                </div>
+                <input type="number" id="incidenceInput" min="0" max="90" step="0.1" placeholder="Auto from XML (e.g. 48.2)" class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-[10.5px] text-slate-200"/>
+            </div>
+
+            <div id="lunarLWrapper">
+                <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
+                    <span>Lunar-Lambert Weight (L)</span>
+                    <span id="lunarLVal" class="font-mono text-cyan-300">0.70</span>
+                </div>
+                <input type="range" id="lunarLSlider" min="0" max="1" step="0.05" value="0.70" class="w-full h-1.5"/>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 pt-0.5 text-[10px] text-slate-300">
+                <label class="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" id="claheCheck" checked class="rounded border-slate-600 bg-slate-950 text-cyan-500"/>
+                    <span>CLAHE</span>
+                </label>
+                <label class="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" id="destripeCheck" class="rounded border-slate-600 bg-slate-950 text-cyan-500"/>
+                    <span>Destripe</span>
+                </label>
+                <label class="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" id="siftCheck" checked class="rounded border-slate-600 bg-slate-950 text-cyan-500"/>
+                    <span>SIFT Check</span>
+                </label>
+            </div>
+
+            <button id="rerunBtn" disabled class="w-full bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700 text-cyan-300 font-semibold py-1.5 rounded-lg text-xs transition-colors">
+                Re-run Active Layer
+            </button>
+        </section>
+
+        <!-- 3B. 3D TERRAIN RECONSTRUCTION (A + B) -->
+        <section class="panel-card space-y-2.5 border-amber-500/30">
+            <div class="flex items-center justify-between">
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-amber-300">3D Terrain (A + B)</h2>
+                <span id="terrainModeBadge" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">Ready</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label for="terrainModeSelect" class="block text-[10px] text-slate-400 mb-1">Reconstruction</label>
+                    <select id="terrainModeSelect" class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-[11px] text-slate-200">
+                        <option value="auto">Auto (A+B if DTM)</option>
+                        <option value="sfs">Mode A: SfS Only</option>
+                        <option value="fused">Mode A+B: Fused</option>
+                        <option value="dtm">Mode B: DTM Only</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="terrainGridSelect" class="block text-[10px] text-slate-400 mb-1">Mesh Grid</label>
+                    <select id="terrainGridSelect" class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-[11px] text-slate-200">
+                        <option value="128">128 px (Fast)</option>
+                        <option value="256" selected>256 px (Balanced)</option>
+                        <option value="384">384 px (High)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div>
+                <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
+                    <span>Sun Azimuth (CW from N)</span>
+                    <span id="terrainAzVal" class="font-mono text-amber-300">180°</span>
+                </div>
+                <input type="range" id="terrainAzSlider" min="0" max="360" step="1" value="180" class="w-full h-1.5"/>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
+                        <span>SfS Weight</span>
+                        <span id="terrainWeightVal" class="font-mono text-slate-300">1.0</span>
+                    </div>
+                    <input type="range" id="terrainWeightSlider" min="0" max="2" step="0.1" value="1.0" class="w-full h-1.5"/>
+                </div>
+                <div>
+                    <label for="terrainCutoffInput" class="block text-[10px] text-slate-400 mb-0.5">Cutoff (px, opt)</label>
+                    <input type="number" id="terrainCutoffInput" min="4" max="256" placeholder="Auto" class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-0.5 text-[10px] text-slate-200"/>
+                </div>
+            </div>
+
+            <details class="rounded-lg bg-slate-950/70 border border-slate-800 px-2.5 py-1.5">
+                <summary class="flex items-center justify-between text-[10px] font-semibold text-slate-300">
+                    <span>Optional DTM (Mode B / A+B)</span>
+                    <span id="dtmStatusTag" class="text-[9px] text-slate-500">None</span>
+                </summary>
+                <div class="mt-2 space-y-1.5">
+                    <p id="dtmAlignNote" class="text-[9px] text-slate-400 leading-tight">
+                        Geographic GeoTIFF (.tif) &amp; PDS4 DTMs are auto-cropped to overlap. Unreferenced <code>.npy</code>/<code>.tif</code> must be pre-cropped to the exact footprint.
+                    </p>
+                    <input type="file" id="dtmFileInput" accept=".tif,.tiff,.npy,.img,.bin" class="w-full text-[9px] text-slate-300 file:mr-2 file:py-0.5 file:px-1.5 file:rounded file:border-0 file:bg-amber-900/70 file:text-amber-100 bg-slate-900 rounded p-0.5 border border-slate-800"/>
+                    <input type="file" id="dtmXmlInput" accept=".xml" title="Optional PDS4 XML if uploading a raw .img DTM" class="w-full text-[9px] text-slate-400 file:mr-2 file:py-0.5 file:px-1.5 file:rounded file:border-0 file:bg-slate-800 file:text-slate-200 bg-slate-900 rounded p-0.5 border border-slate-800"/>
+                    <div class="flex items-center gap-1.5">
+                        <input type="number" id="dtmResInput" step="0.1" min="0.1" placeholder="DTM res (m/px, e.g. 5.41)" class="flex-1 bg-slate-900 border border-slate-800 rounded px-1.5 py-0.5 text-[10px] text-slate-200"/>
+                        <button id="dtmClearBtn" type="button" class="text-[9px] px-2 py-0.5 rounded bg-slate-800 hover:bg-rose-900/60 text-slate-300">Clear</button>
+                    </div>
+                </div>
+            </details>
+
+            <button id="buildTerrainBtn" disabled class="w-full bg-amber-600 hover:bg-amber-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold py-1.5 rounded-lg text-xs transition-colors">
+                Build 3D Terrain Slab
+            </button>
+
+            <div id="terrainControlsBox" class="hidden space-y-2 pt-1 border-t border-slate-800">
+                <div>
+                    <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
+                        <span>Vertical Exaggeration</span>
+                        <span class="flex items-center gap-1.5">
+                            <span id="exagVal" class="font-mono text-amber-300">5.0×</span>
+                            <button id="exagTrueBtn" type="button" class="text-[9px] px-1.5 py-0 rounded bg-slate-800 hover:bg-slate-700 text-slate-300">1×</button>
+                        </span>
+                    </div>
+                    <input type="range" id="exagSlider" min="1" max="40" step="0.5" value="5" class="w-full h-1.5"/>
+                </div>
+
+                <div class="grid grid-cols-4 gap-1 text-[9.5px]">
+                    <button data-tex="image" class="tex-mode-btn py-1 rounded bg-amber-600 text-white font-semibold">Image</button>
+                    <button data-tex="hillshade" class="tex-mode-btn py-1 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">Hillshade</button>
+                    <button data-tex="elevation" class="tex-mode-btn py-1 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">Elevation</button>
+                    <button id="texHazardBtn" data-tex="hazard" disabled class="tex-mode-btn py-1 rounded bg-slate-800 text-slate-500 disabled:opacity-40 disabled:cursor-not-allowed">Hazard</button>
+                </div>
+
+                <div id="terrainStatsGrid" class="grid grid-cols-2 gap-1 text-[9.5px] font-mono"></div>
+            </div>
+        </section>
+
+        <!-- 3C. SAFE LANDING SITE ANALYZER & PDF REPORT -->
+        <section class="panel-card space-y-2.5 border-emerald-500/30">
+            <div class="flex items-center justify-between">
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-emerald-300">Safe Landing &amp; Report</h2>
+                <span id="landingVerdictBadge" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">Idle</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+                <div>
+                    <label for="safeSlopeInput" class="block text-[10px] text-slate-400 mb-0.5">Safe Slope ≤ (°)</label>
+                    <input type="number" id="safeSlopeInput" value="8" min="1" max="30" step="0.5" class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-[10.5px] text-slate-200"/>
+                </div>
+                <div>
+                    <label for="maxSlopeInput" class="block text-[10px] text-slate-400 mb-0.5">Max Slope ≤ (°)</label>
+                    <input type="number" id="maxSlopeInput" value="12" min="2" max="45" step="0.5" class="w-full bg-slate-950 border border-slate-700 rounded-md px-2 py-1 text-[10.5px] text-slate-200"/>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5">
+                <button id="analyzeLandingBtn" disabled class="bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold py-1.5 rounded-lg text-[11px] transition-colors">
+                    Analyze Landing
+                </button>
+                <button id="downloadReportBtn" disabled class="bg-slate-800 hover:bg-cyan-700 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700 text-cyan-200 font-semibold py-1.5 rounded-lg text-[11px] transition-colors">
+                    Download PDF
+                </button>
+            </div>
+
+            <div id="landingErrorMsg" class="hidden text-[10px] text-rose-300 bg-rose-950/60 border border-rose-500/40 rounded px-2 py-1 break-words"></div>
+            <a id="landingPdfLink" href="#" target="_blank" class="hidden block text-center text-[10px] text-cyan-300 underline hover:text-white">PDF ready — click here if download did not start</a>
+
+            <div id="landingResultsBox" class="hidden space-y-2 pt-1.5 border-t border-slate-800">
+                <div class="flex items-center justify-between text-[10px]">
+                    <span id="landingCalibTag" class="text-[9px] text-amber-300">Estimated (Mode A)</span>
+                    <label class="flex items-center gap-1.5 cursor-pointer text-slate-300">
+                        <input type="checkbox" id="hazardOverlayCheck" checked class="rounded border-slate-600 bg-slate-950"/>
+                        <span>Show Overlay</span>
+                    </label>
+                </div>
+
+                <div class="w-full h-2 rounded-full overflow-hidden flex bg-slate-950 border border-slate-800">
+                    <div id="barSafe" class="bg-emerald-500 h-full" style="width:0%"></div>
+                    <div id="barMarginal" class="bg-amber-500 h-full" style="width:0%"></div>
+                    <div id="barHazard" class="bg-rose-500 h-full" style="width:0%"></div>
+                </div>
+                <div id="landingPctRow" class="flex items-center justify-between text-[9.5px] font-mono"></div>
+
+                <div id="landingZonesList" class="space-y-1 max-h-40 overflow-y-auto pr-0.5"></div>
+            </div>
+        </section>
+
+        <!-- 4. IIRS HYPERSPECTRAL BAND (3D ONLY) -->
+        <section id="bandSection" class="panel-card space-y-2 hidden">
+            <div class="flex items-center justify-between">
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-violet-300">IIRS Spectral Band</h2>
+                <span id="bandLabel" class="text-[10px] font-mono text-slate-300">Band 0</span>
+            </div>
+            <input type="range" id="bandSlider" min="0" max="15" step="1" value="8" class="w-full h-1.5"/>
+            <div id="spectrumChart" class="w-full h-20 bg-slate-950/90 rounded-lg border border-slate-800 p-1"></div>
+            <p class="text-[9px] text-slate-500">Release slider to extract and remap the selected infrared band.</p>
+        </section>
+
+        <!-- 5. GLOBE & OVERLAY DISPLAY -->
+        <section class="panel-card space-y-2.5">
+            <div class="flex items-center justify-between">
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Display & Globe</h2>
+                <div class="inline-flex rounded-md bg-slate-950 border border-slate-800 p-0.5 text-[10px]">
+                    <button id="viewCorrBtn" class="px-2 py-0.5 rounded bg-cyan-600 text-white font-semibold">Corrected</button>
+                    <button id="viewRawBtn" class="px-2 py-0.5 rounded text-slate-400 hover:text-white">Raw</button>
+                </div>
+            </div>
+
+            <div>
+                <div class="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
+                    <span>Overlay Opacity</span>
+                    <span id="opacityVal" class="font-mono text-slate-300">100%</span>
+                </div>
+                <input type="range" id="opacitySlider" min="0" max="1" step="0.05" value="1" class="w-full h-1.5"/>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 text-[10px] text-slate-300">
+                <label class="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" id="wacBaseCheck" checked class="rounded border-slate-600 bg-slate-950"/>
+                    <span title="Optional external NASA/ASU LROC WAC mosaic for empty globe context">Context Map</span>
+                </label>
+                <label class="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" id="lightingCheck" class="rounded border-slate-600 bg-slate-950"/>
+                    <span>Lighting</span>
+                </label>
+                <label class="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" id="pinsCheck" checked class="rounded border-slate-600 bg-slate-950"/>
+                    <span>Tie Pins</span>
+                </label>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5">
+                <button id="fitActiveBtn" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-md py-1 text-[10px] font-medium">Fit Active</button>
+                <button id="fullMoonBtn" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-md py-1 text-[10px] font-medium">Full Moon</button>
+                <button id="clearLayersBtn" class="bg-slate-800 hover:bg-rose-900/60 border border-slate-700 rounded-md py-1 text-[10px] font-medium text-slate-300">Clear All</button>
+            </div>
+        </section>
+
+        <!-- 6. LOADED LAYERS -->
+        <section id="layersSection" class="panel-card space-y-2 hidden">
+            <div class="flex items-center justify-between">
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Loaded Layers</h2>
+                <span class="text-[9px] text-slate-500">Top = Finest</span>
+            </div>
+            <div id="layersList" class="space-y-1.5"></div>
+        </section>
+
+        <!-- 7. TELEMETRY & VERIFICATION -->
+        <section id="telemetrySection" class="panel-card space-y-2 hidden">
+            <div class="flex items-center justify-between">
+                <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-300">Telemetry & Metrics</h2>
+                <span id="elapsedBadge" class="text-[9px] font-mono text-emerald-400"></span>
+            </div>
+            <div id="telemetryGrid" class="grid grid-cols-2 gap-1.5 text-[10px]"></div>
+            <div id="verificationBox" class="rounded-lg bg-slate-950/75 border border-slate-800 p-2 text-[10px] hidden"></div>
+        </section>
+
+        <!-- 8. SELECTED TIE POINT -->
+        <section id="featureSection" class="panel-card space-y-2 hidden">
+            <h2 class="text-[11px] font-bold uppercase tracking-wider text-cyan-300">Selected Tie Point</h2>
+            <div id="featureDetails" class="text-[11px]"></div>
+        </section>
+
+        <div class="pt-1 pb-2 text-[9px] text-slate-600 text-center mt-auto">
+            Chandrayaan-2 PDS4 Pipeline • ISRO PRADAN Data
+        </div>
+    </aside>
+
+    <!-- MAIN 3D VIEWPORT -->
+    <main class="flex-1 h-full relative bg-black overflow-hidden">
+        <!-- VIEWPORT MODE SWITCHER -->
+        <div class="absolute top-3 right-3 z-20 inline-flex items-center rounded-lg bg-slate-900/90 border border-slate-700 p-0.5 text-[11px] shadow-xl backdrop-blur">
+            <button id="modeGlobeBtn" class="px-3 py-1 rounded-md bg-cyan-600 text-white font-semibold transition-colors">3D Globe</button>
+            <button id="modeTerrainBtn" class="px-3 py-1 rounded-md text-slate-300 hover:text-white font-semibold transition-colors">3D Terrain</button>
+        </div>
+
+        <div id="cesiumContainer"></div>
+
+        <!-- THREE.JS 3D TERRAIN SLAB VIEWPORT -->
+        <div id="terrainContainer" class="hidden absolute inset-0 w-full h-full bg-[#020617]">
+            <div id="terrainEmpty" class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div class="text-center max-w-xs px-4">
+                    <p class="text-amber-300 text-xs uppercase tracking-[0.2em] font-bold">3D Terrain Slab</p>
+                    <p class="text-slate-400 text-xs mt-2">Load a sample dataset and click <span class="text-white font-semibold">Build 3D Terrain Slab</span> in the sidebar to reconstruct a rotatable 2.5D surface.</p>
+                </div>
+            </div>
+            <div id="terrainBadgeHud" class="hidden absolute top-14 right-3 z-10 px-2.5 py-1 rounded-md bg-slate-900/85 border border-slate-700 text-[10px] text-slate-200 backdrop-blur pointer-events-none"></div>
+            <div class="absolute bottom-3 left-3 z-10 flex items-center gap-2 pointer-events-auto">
+                <button id="terrainResetCamBtn" class="px-2.5 py-1 rounded-md bg-slate-900/85 hover:bg-slate-800 border border-slate-700 text-[10px] text-slate-300">Reset View</button>
+                <span class="px-2 py-1 rounded-md bg-slate-900/75 border border-slate-800 text-[9.5px] font-mono text-slate-400">N ↑ (−Z) • Drag orbit • Scroll zoom</span>
+            </div>
+            <div id="terrainHoverHud" class="hidden absolute bottom-3 right-3 z-10 px-2.5 py-1 rounded-md bg-slate-900/85 border border-amber-500/30 text-[10px] font-mono text-amber-200 backdrop-blur pointer-events-none"></div>
+        </div>
+
+        <!-- PROCESSING OVERLAY PILL -->
+        <div id="busyPill" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2.5 px-4 py-2 rounded-full bg-slate-900/90 border border-cyan-500/40 shadow-xl backdrop-blur">
+            <span class="w-3.5 h-3.5 rounded-full border-2 border-slate-700 border-t-cyan-400 animate-spin"></span>
+            <span id="busyText" class="text-xs text-cyan-200 font-medium">Processing telemetry...</span>
+        </div>
+
+        <!-- CURSOR COORDINATE HUD -->
+        <div id="coordHud" class="absolute bottom-3 right-3 z-20 px-2.5 py-1 rounded-md bg-slate-900/80 border border-slate-800 text-[10px] font-mono text-slate-300 backdrop-blur pointer-events-none">
+            Lat — • Lon —
+        </div>
+    </main>
+
+    <script>
+        Cesium.Ellipsoid.default = Cesium.Ellipsoid.MOON;
+        const MOON = Cesium.Ellipsoid.MOON;
+        const MOON_RADIUS = MOON.maximumRadius;
+
+        const SENSOR_COLORS = {
+            "OHRC":  { css: "#f59e0b", badge: "bg-amber-500/15 text-amber-300 border-amber-500/30" },
+            "TMC-2": { css: "#22d3ee", badge: "bg-cyan-500/15 text-cyan-300 border-cyan-500/30" },
+            "IIRS":  { css: "#a78bfa", badge: "bg-violet-500/15 text-violet-300 border-violet-500/30" },
+            "DEFAULT": { css: "#34d399", badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" }
+        };
+
+        function sensorStyle(name) {
+            const key = (name || "").toUpperCase();
+            if (key.includes("OHRC")) return SENSOR_COLORS["OHRC"];
+            if (key.includes("TMC")) return SENSOR_COLORS["TMC-2"];
+            if (key.includes("IIRS")) return SENSOR_COLORS["IIRS"];
+            return SENSOR_COLORS["DEFAULT"];
+        }
+
+        function esc(str) {
+            return String(str ?? "").replace(/[&<>"']/g, m => ({
+                "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+            }[m]));
+        }
+
+        async function safeFetchJson(url, options) {
+            const res = await fetch(url, options);
+            const text = await res.text();
+            let data = null;
+            try { data = JSON.parse(text); } catch (_) {}
+            if (!res.ok) {
+                throw new Error((data && data.error) || `HTTP ${res.status}: ${res.statusText}`);
+            }
+            if (!data) throw new Error("Server returned a non-JSON response.");
+            return data;
+        }
+
+        window.addEventListener("DOMContentLoaded", async () => {
+            const state = {
+                layers: new Map(), // key -> layerRecord
+                activeKey: null,
+                viewMode: "corrected", // 'corrected' | 'raw'
+                opacity: 1.0,
+                showPins: true,
+                showHazard: true,
+                lastCustomFiles: null,
+                maxUploadMb: 100,
+                wacLayer: null,
+                gridLayer: null,
+                wacErrorNoted: false,
+            };
+
+            // DOM refs
+            const els = {
+                infoPanel: document.getElementById("infoPanel"),
+                mobileToggleBtn: document.getElementById("mobileToggleBtn"),
+                mobileCloseBtn: document.getElementById("mobileCloseBtn"),
+                healthDot: document.getElementById("healthDot"),
+                healthLabel: document.getElementById("healthLabel"),
+                uploadCapBadge: document.getElementById("uploadCapBadge"),
+                errorBanner: document.getElementById("errorBanner"),
+                errorText: document.getElementById("errorText"),
+                errorClose: document.getElementById("errorClose"),
+                presetList: document.getElementById("presetList"),
+                xmlInput: document.getElementById("xmlInput"),
+                imgInput: document.getElementById("imgInput"),
+                uploadRunBtn: document.getElementById("uploadRunBtn"),
+                methodSelect: document.getElementById("methodSelect"),
+                stretchSelect: document.getElementById("stretchSelect"),
+                stretchHint: document.getElementById("stretchHint"),
+                lunarLWrapper: document.getElementById("lunarLWrapper"),
+                lunarLSlider: document.getElementById("lunarLSlider"),
+                lunarLVal: document.getElementById("lunarLVal"),
+                claheCheck: document.getElementById("claheCheck"),
+                destripeCheck: document.getElementById("destripeCheck"),
+                siftCheck: document.getElementById("siftCheck"),
+                rerunBtn: document.getElementById("rerunBtn"),
+                bandSection: document.getElementById("bandSection"),
+                bandSlider: document.getElementById("bandSlider"),
+                bandLabel: document.getElementById("bandLabel"),
+                spectrumChart: document.getElementById("spectrumChart"),
+                viewCorrBtn: document.getElementById("viewCorrBtn"),
+                viewRawBtn: document.getElementById("viewRawBtn"),
+                opacitySlider: document.getElementById("opacitySlider"),
+                opacityVal: document.getElementById("opacityVal"),
+                wacBaseCheck: document.getElementById("wacBaseCheck"),
+                lightingCheck: document.getElementById("lightingCheck"),
+                pinsCheck: document.getElementById("pinsCheck"),
+                fitActiveBtn: document.getElementById("fitActiveBtn"),
+                fullMoonBtn: document.getElementById("fullMoonBtn"),
+                clearLayersBtn: document.getElementById("clearLayersBtn"),
+                layersSection: document.getElementById("layersSection"),
+                layersList: document.getElementById("layersList"),
+                telemetrySection: document.getElementById("telemetrySection"),
+                elapsedBadge: document.getElementById("elapsedBadge"),
+                telemetryGrid: document.getElementById("telemetryGrid"),
+                verificationBox: document.getElementById("verificationBox"),
+                featureSection: document.getElementById("featureSection"),
+                featureDetails: document.getElementById("featureDetails"),
+                busyPill: document.getElementById("busyPill"),
+                busyText: document.getElementById("busyText"),
+                coordHud: document.getElementById("coordHud"),
+                loadingScreen: document.getElementById("loadingScreen"),
+            };
+
+            function showError(msg) {
+                els.errorText.textContent = msg;
+                els.errorBanner.classList.remove("hidden");
+            }
+            function clearError() {
+                els.errorBanner.classList.add("hidden");
+            }
+            els.errorClose.addEventListener("click", clearError);
+
+            const warningBanner = document.getElementById("warningBanner");
+            const warningList = document.getElementById("warningList");
+            document.getElementById("warningClose").addEventListener("click", () => warningBanner.classList.add("hidden"));
+            function showWarnings(list) {
+                const items = (list || []).filter(Boolean);
+                if (!items.length) {
+                    warningBanner.classList.add("hidden");
+                    warningList.innerHTML = "";
+                    return;
+                }
+                warningList.innerHTML = items.map(w => `<li>${esc(w)}</li>`).join("");
+                warningBanner.classList.remove("hidden");
+            }
+            function checkUploadSize(files) {
+                const total = files.filter(Boolean).reduce((s, f) => s + (f.size || 0), 0);
+                const limitBytes = state.maxUploadMb * 1024 * 1024;
+                if (total > limitBytes) {
+                    const mb = (total / (1024 * 1024)).toFixed(1);
+                    showError(`Selected files total ${mb} MB, exceeding the ${state.maxUploadMb} MB server limit. Please crop locally first.`);
+                    return false;
+                }
+                return true;
+            }
+            const zipInput = document.getElementById("zipInput");
+            const incidenceInput = document.getElementById("incidenceInput");
+            const incidenceSourceTag = document.getElementById("incidenceSourceTag");
+            const uploadHintNote = document.getElementById("uploadHintNote");
+
+            function setBusy(busy, text = "Processing telemetry...") {
+                els.busyText.textContent = text;
+                els.busyPill.classList.toggle("hidden", !busy);
+                els.uploadRunBtn.disabled = busy;
+                els.rerunBtn.disabled = busy || !state.activeKey;
+                els.presetList.querySelectorAll("button").forEach(b => b.disabled = busy);
+            }
+
+            // Mobile sidebar
+            els.mobileToggleBtn.addEventListener("click", () => els.infoPanel.classList.remove("-translate-x-full"));
+            els.mobileCloseBtn.addEventListener("click", () => els.infoPanel.classList.add("-translate-x-full"));
+
+            // --- CESIUM VIEWER ---
+            const gridProvider = new Cesium.GridImageryProvider({
+                ellipsoid: MOON,
+                color: Cesium.Color.fromCssColorString("#172033"),
+                backgroundColor: Cesium.Color.fromCssColorString("#030712"),
+                glowColor: Cesium.Color.fromCssColorString("#1e293b"),
+                glowWidth: 0.5,
+                cells: 16
+            });
+
+            const viewer = new Cesium.Viewer("cesiumContainer", {
+                globe: new Cesium.Globe(MOON),
+                scene3DOnly: true,
+                baseLayerPicker: false,
+                geocoder: false,
+                homeButton: false,
+                navigationHelpButton: false,
+                animation: false,
+                timeline: false,
+                fullscreenButton: false,
+                sceneModePicker: false,
+                selectionIndicator: false,
+                infoBox: false,
+                baseLayer: new Cesium.ImageryLayer(gridProvider)
+            });
+
+            state.gridLayer = viewer.imageryLayers.get(0);
+            viewer.scene.skyBox.show = false;
+            viewer.scene.backgroundColor = Cesium.Color.fromCssColorString("#020617");
+            viewer.scene.globe.enableLighting = false;
+            viewer.scene.globe.showGroundAtmosphere = false;
+            viewer.scene.fog.enabled = false;
+            viewer.scene.highDynamicRange = false;
+            viewer.scene.screenSpaceCameraController.minimumZoomDistance = 50;
+
+            // Optional external context mosaic (lazy-loaded only if user toggles Context Map ON)
+            function ensureWacLayer() {
+                if (state.wacLayer) return state.wacLayer;
+                const wacProvider = new Cesium.UrlTemplateImageryProvider({
+                    url: "https://trek.nasa.gov/tiles/Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02/1.0.0/default/default028mm/{z}/{y}/{x}.jpg",
+                    tilingScheme: new Cesium.GeographicTilingScheme({ ellipsoid: MOON }),
+                    maximumLevel: 7,
+                    credit: "Optional context: NASA/GSFC/ASU LROC WAC"
+                });
+                wacProvider.errorEvent.addEventListener(() => {
+                    if (!state.wacErrorNoted) {
+                        state.wacErrorNoted = true;
+                        console.warn("Optional context mosaic unavailable; dark grid remains active.");
+                    }
+                });
+                state.wacLayer = viewer.imageryLayers.addImageryProvider(wacProvider, 1);
+                return state.wacLayer;
+            }
+
+            function flyFullMoon() {
+                viewer.camera.flyToBoundingSphere(
+                    new Cesium.BoundingSphere(Cesium.Cartesian3.ZERO, MOON_RADIUS),
+                    { duration: 1.2, offset: new Cesium.HeadingPitchRange(0, 0, MOON_RADIUS * 2.4) }
+                );
+            }
+
+            function flyToBounds(bounds) {
+                if (!bounds) return;
+                const { west, south, east, north } = bounds;
+                const cLat = 0.5 * (south + north);
+                let dLon = east - west;
+                let cLon = 0.5 * (west + east);
+                if (dLon < 0) {
+                    dLon += 360;
+                    cLon = ((west + dLon * 0.5 + 180) % 360) - 180;
+                }
+                const dLat = Math.max(north - south, 0.0005);
+                const mPerDeg = (Math.PI * MOON_RADIUS) / 180.0;
+                const spanY = dLat * mPerDeg;
+                const spanX = Math.max(dLon, 0.0005) * mPerDeg * Math.max(Math.cos(Cesium.Math.toRadians(cLat)), 0.05);
+                const altitude = Math.min(MOON_RADIUS * 2.2, Math.max(250, Math.max(spanX, spanY) * 1.9));
+                viewer.camera.flyTo({
+                    destination: Cesium.Cartesian3.fromDegrees(cLon, cLat, altitude, MOON),
+                    orientation: { heading: 0.0, pitch: Cesium.Math.toRadians(-90.0), roll: 0.0 },
+                    duration: 1.1
+                });
+            }
+
+            function updateWacFade() {
+                if (!state.wacLayer || !els.wacBaseCheck.checked) return;
+                const cart = MOON.cartesianToCartographic(viewer.camera.positionWC);
+                if (!cart) return;
+                const h = cart.height;
+                const alpha = Cesium.Math.clamp((h - 15000) / 45000, 0.0, 1.0);
+                state.wacLayer.alpha = alpha;
+                state.wacLayer.show = alpha > 0.01;
+            }
+            if (els.wacBaseCheck.checked) {
+                ensureWacLayer();
+            }
+            viewer.camera.percentageChanged = 0.02;
+            viewer.camera.changed.addEventListener(updateWacFade);
+            viewer.camera.moveEnd.addEventListener(updateWacFade);
+
+            flyFullMoon();
+            window.addEventListener("resize", () => viewer.resize());
+
+            // --- LAYER MANAGEMENT ---
+            function restackImagery() {
+                // Keep grid at 0, WAC at 1, then sensors sorted coarse -> fine resolution
+                const records = Array.from(state.layers.values())
+                    .sort((a, b) => (b.resolution || 0) - (a.resolution || 0));
+                for (const rec of records) {
+                    viewer.imageryLayers.raiseToTop(rec.rawLayer);
+                    viewer.imageryLayers.raiseToTop(rec.corrLayer);
+                    if (rec.hazardLayer) viewer.imageryLayers.raiseToTop(rec.hazardLayer);
+                }
+            }
+
+            function applyLayerVisibility(rec) {
+                const isCorr = state.viewMode === "corrected";
+                rec.corrLayer.show = rec.visible && isCorr;
+                rec.rawLayer.show = rec.visible && !isCorr;
+                rec.corrLayer.alpha = state.opacity;
+                rec.rawLayer.alpha = state.opacity;
+                if (rec.outlineEntity) rec.outlineEntity.show = rec.visible;
+                for (const p of rec.pinEntities) {
+                    p.show = rec.visible && state.showPins && (rec.key === state.activeKey);
+                }
+                const showHz = rec.visible && state.showHazard && (rec.key === state.activeKey);
+                if (rec.hazardLayer) {
+                    rec.hazardLayer.show = showHz;
+                    rec.hazardLayer.alpha = Math.min(0.75, state.opacity * 0.75);
+                }
+                for (const z of (rec.zoneEntities || [])) {
+                    z.show = showHz;
+                }
+            }
+
+            function applyAllVisibility() {
+                for (const rec of state.layers.values()) applyLayerVisibility(rec);
+            }
+
+            function removeLayer(key) {
+                const rec = state.layers.get(key);
+                if (!rec) return;
+                viewer.imageryLayers.remove(rec.corrLayer, true);
+                viewer.imageryLayers.remove(rec.rawLayer, true);
+                if (rec.outlineEntity) viewer.entities.remove(rec.outlineEntity);
+                for (const p of rec.pinEntities) viewer.entities.remove(p);
+                if (rec.hazardLayer) viewer.imageryLayers.remove(rec.hazardLayer, true);
+                for (const z of (rec.zoneEntities || [])) viewer.entities.remove(z);
+                state.layers.delete(key);
+
+                if (state.activeKey === key) {
+                    const remaining = Array.from(state.layers.keys());
+                    state.activeKey = remaining.length ? remaining[remaining.length - 1] : null;
+                    renderActiveDetails();
+                }
+                renderLayersList();
+            }
+
+            function setActiveLayer(key, shouldFly = false) {
+                if (!state.layers.has(key)) return;
+                state.activeKey = key;
+                const rec = state.layers.get(key);
+                if (!rec.visible) rec.visible = true;
+                applyAllVisibility();
+                renderLayersList();
+                renderActiveDetails();
+                if (shouldFly) flyToBounds(rec.data.bounds);
+            }
+
+            function renderLayersList() {
+                const records = Array.from(state.layers.values())
+                    .sort((a, b) => (a.resolution || 0) - (b.resolution || 0)); // finest first
+                els.layersSection.classList.toggle("hidden", records.length === 0);
+                els.rerunBtn.disabled = !state.activeKey;
+
+                els.layersList.innerHTML = "";
+                for (const rec of records) {
+                    const st = sensorStyle(rec.instrument);
+                    const active = rec.key === state.activeKey;
+                    const row = document.createElement("div");
+                    row.className = `flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg border text-[11px] cursor-pointer transition-colors ${
+                        active ? "bg-slate-800/95 border-cyan-500/60" : "bg-slate-950/60 border-slate-800 hover:border-slate-700"
+                    }`;
+                    row.innerHTML = `
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <span class="w-2.5 h-2.5 rounded-full flex-shrink-0" style="background:${st.css}"></span>
+                            <div class="truncate">
+                                <span class="font-semibold text-white">${esc(rec.displayName || rec.instrument)}</span>
+                                <span class="text-[10px] text-slate-400 ml-1">${rec.resolution} m/px</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1">
+                            <button class="vis-btn px-1.5 py-0.5 rounded text-[10px] ${rec.visible ? "text-cyan-300" : "text-slate-600"} hover:bg-slate-700" title="Toggle visibility">${rec.visible ? "👁" : "⊘"}</button>
+                            <button class="del-btn px-1.5 py-0.5 rounded text-[10px] text-slate-400 hover:text-rose-300 hover:bg-slate-700" title="Remove layer">✕</button>
+                        </div>
+                    `;
+                    row.addEventListener("click", (e) => {
+                        if (e.target.closest(".vis-btn") || e.target.closest(".del-btn")) return;
+                        setActiveLayer(rec.key, true);
+                    });
+                    row.querySelector(".vis-btn").addEventListener("click", () => {
+                        rec.visible = !rec.visible;
+                        applyLayerVisibility(rec);
+                        renderLayersList();
+                    });
+                    row.querySelector(".del-btn").addEventListener("click", () => removeLayer(rec.key));
+                    els.layersList.appendChild(row);
+                }
+            }
+
+            function renderSpectrum(bandInfo) {
+                const pts = (bandInfo && bandInfo.spectral_profile) || [];
+                const valid = pts.filter(p => p.mean_dn !== null && p.mean_dn !== undefined);
+                if (!valid.length) {
+                    els.spectrumChart.innerHTML = `<div class="h-full flex items-center justify-center text-[10px] text-slate-500">No valid spectrum data</div>`;
+                    return;
+                }
+                const W = 300, H = 68, pad = 6;
+                const vals = valid.map(p => p.mean_dn);
+                const minV = Math.min(...vals);
+                const maxV = Math.max(...vals);
+                const span = Math.max(maxV - minV, 1e-3);
+                const n = Math.max(pts.length - 1, 1);
+
+                const coords = valid.map(p => ({
+                    ...p,
+                    x: pad + (p.band / n) * (W - 2 * pad),
+                    y: (H - pad) - ((p.mean_dn - minV) / span) * (H - 2 * pad)
+                }));
+                const poly = coords.map(c => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(" ");
+                const sel = coords.find(c => c.band === bandInfo.selected_band);
+
+                els.spectrumChart.innerHTML = `
+                    <svg viewBox="0 0 ${W} ${H}" class="w-full h-full overflow-visible">
+                        <polyline fill="none" stroke="#a78bfa" stroke-width="2" points="${poly}" />
+                        ${coords.map(c => `<circle cx="${c.x.toFixed(1)}" cy="${c.y.toFixed(1)}" r="2" fill="#4c1d95" stroke="#c4b5fd" stroke-width="0.8"/>`).join("")}
+                        ${sel ? `
+                            <line x1="${sel.x.toFixed(1)}" y1="${pad}" x2="${sel.x.toFixed(1)}" y2="${H - pad}" stroke="#22d3ee" stroke-dasharray="2,2" stroke-width="1"/>
+                            <circle cx="${sel.x.toFixed(1)}" cy="${sel.y.toFixed(1)}" r="4" fill="#22d3ee" stroke="#ffffff" stroke-width="1.2"/>
+                        ` : ""}
+                        <text x="${pad}" y="11" fill="#64748b" font-size="8" font-family="monospace">${maxV.toFixed(0)} DN</text>
+                        <text x="${pad}" y="${H - 2}" fill="#64748b" font-size="8" font-family="monospace">${minV.toFixed(0)} DN</text>
+                    </svg>
+                `;
+            }
+
+            function renderActiveDetails() {
+                const rec = state.activeKey ? state.layers.get(state.activeKey) : null;
+                if (!rec) {
+                    els.telemetrySection.classList.add("hidden");
+                    els.bandSection.classList.add("hidden");
+                    els.featureSection.classList.add("hidden");
+                    return;
+                }
+                const d = rec.data;
+                const t = d.telemetry;
+                const ph = t.photometry;
+
+                els.telemetrySection.classList.remove("hidden");
+                els.elapsedBadge.textContent = `${t.processing_time_ms} ms`;
+
+                const cells = [
+                    ["Instrument", t.instrument],
+                    ["Resolution", `${t.pixel_resolution_m} m/px`],
+                    ["Shape", `${t.original_shape[0]}×${t.original_shape[1]}`],
+                    ["Data Type", t.pds_data_type],
+                    ["Sun / View", `${t.incidence_deg}° / ${t.emission_deg}°`],
+                    ["Valid Pixels", `${ph.valid_pixel_pct}%`],
+                    ["Gain", `${ph.radiance_gain}×`],
+                    ["Mean DN", `${ph.raw_mean} → ${ph.corrected_mean}`],
+                ];
+                els.telemetryGrid.innerHTML = cells.map(([k, v]) => `
+                    <div class="rounded-md bg-slate-950/75 border border-slate-800 px-2 py-1">
+                        <div class="text-[9px] uppercase text-slate-500">${esc(k)}</div>
+                        <div class="font-mono text-slate-200 truncate" title="${esc(v)}">${esc(v)}</div>
+                    </div>
+                `).join("");
+
+                const v = d.verification;
+                if (v) {
+                    els.verificationBox.classList.remove("hidden");
+                    els.verificationBox.innerHTML = `
+                        <div class="flex items-center justify-between mb-1">
+                            <span class="font-semibold text-emerald-400">RANSAC Consistency</span>
+                            <span class="text-[9px] text-slate-500">Synthetic ${v.angle_deg}° / ${v.scale}×</span>
+                        </div>
+                        <div class="flex items-center justify-between font-mono text-slate-300">
+                            <span>Inliers: ${v.inliers}/${v.good_matches} (${(v.inlier_ratio * 100).toFixed(1)}%)</span>
+                            <span>RMSE: ${v.rmse_px !== null ? v.rmse_px + " px" : "—"}</span>
+                        </div>
+                    `;
+                } else {
+                    els.verificationBox.classList.add("hidden");
+                }
+
+                if (d.band_info) {
+                    els.bandSection.classList.remove("hidden");
+                    els.bandSlider.max = Math.max(0, d.band_info.total_bands - 1);
+                    els.bandSlider.value = d.band_info.selected_band;
+                    els.bandLabel.textContent = `Band ${d.band_info.selected_band} (Src #${d.band_info.source_band_index})`;
+                    renderSpectrum(d.band_info);
+                } else {
+                    els.bandSection.classList.add("hidden");
+                }
+            }
+
+            // --- PIPELINE RUNNER ---
+            async function runPipeline(source, opts = {}) {
+                clearError();
+                const shouldFly = opts.fly !== false;
+                const label = source.type === "preset" ? source.presetId.toUpperCase() : "custom upload";
+                setBusy(true, `Processing ${label}...`);
+
+                try {
+                    const formData = new FormData();
+                    if (source.type === "preset") {
+                        formData.append("preset_id", source.presetId);
+                    } else if (source.type === "zip") {
+                        formData.append("zip_file", source.zipFile);
+                    } else {
+                        formData.append("xml_file", source.xmlFile);
+                        formData.append("img_file", source.imgFile);
+                    }
+
+                    formData.append("method", els.methodSelect.value);
+                    formData.append("stretch_mode", els.stretchSelect.value);
+                    formData.append("lunar_lambert_L", els.lunarLSlider.value);
+                    if (incidenceInput.value !== "") formData.append("incidence_deg", incidenceInput.value);
+                    formData.append("clahe", els.claheCheck.checked ? "true" : "false");
+                    formData.append("destripe", els.destripeCheck.checked ? "true" : "false");
+                    formData.append("run_sift", els.siftCheck.checked ? "true" : "false");
+                    if (opts.band !== undefined && opts.band !== null) {
+                        formData.append("band", String(opts.band));
+                    }
+
+                    const data = await safeFetchJson("/api/process", { method: "POST", body: formData });
+                    const rect = Cesium.Rectangle.fromDegrees(
+                        data.bounds.west, data.bounds.south, data.bounds.east, data.bounds.north
+                    );
+
+                    const [corrProvider, rawProvider] = await Promise.all([
+                        Cesium.SingleTileImageryProvider.fromUrl(data.map_overlay_url, { rectangle: rect }),
+                        Cesium.SingleTileImageryProvider.fromUrl(data.raw_overlay_url, { rectangle: rect })
+                    ]);
+
+                    showWarnings(data.warnings);
+                    const key = source.type === "preset" ? `preset:${source.presetId}` : "custom:upload";
+                    if (state.layers.has(key)) removeLayer(key);
+
+                    const rawLayer = viewer.imageryLayers.addImageryProvider(rawProvider);
+                    const corrLayer = viewer.imageryLayers.addImageryProvider(corrProvider);
+
+                    const st = sensorStyle(data.telemetry.instrument);
+                    const color = Cesium.Color.fromCssColorString(st.css);
+
+                    // 4-corner footprint outline
+                    let outlineEntity = null;
+                    const c = data.corners;
+                    if (c) {
+                        const ring = [
+                            c.upper_left_longitude, c.upper_left_latitude,
+                            c.upper_right_longitude, c.upper_right_latitude,
+                            c.lower_right_longitude, c.lower_right_latitude,
+                            c.lower_left_longitude, c.lower_left_latitude,
+                            c.upper_left_longitude, c.upper_left_latitude,
+                        ];
+                        outlineEntity = viewer.entities.add({
+                            polyline: {
+                                positions: Cesium.Cartesian3.fromDegreesArray(ring, MOON),
+                                width: 2,
+                                material: color.withAlpha(0.85),
+                                clampToGround: true
+                            }
+                        });
+                    }
+
+                    // Tie-point pins
+                    const pinEntities = (data.features || []).map(f => {
+                        const ent = viewer.entities.add({
+                            name: f.name,
+                            position: Cesium.Cartesian3.fromDegrees(f.longitude, f.latitude, 0, MOON),
+                            point: {
+                                pixelSize: 8,
+                                color: color,
+                                outlineColor: Cesium.Color.WHITE,
+                                outlineWidth: 1.5,
+                                disableDepthTestDistance: Number.POSITIVE_INFINITY
+                            }
+                        });
+                        ent.featureData = { ...f, instrument: data.telemetry.instrument };
+                        return ent;
+                    });
+
+                    state.layers.set(key, {
+                        key,
+                        source,
+                        instrument: data.telemetry.instrument,
+                        displayName: source.label || data.telemetry.instrument,
+                        resolution: data.telemetry.pixel_resolution_m,
+                        corrLayer,
+                        rawLayer,
+                        outlineEntity,
+                        pinEntities,
+                        visible: true,
+                        data,
+                    });
+
+                    state.activeKey = key;
+                    restackImagery();
+                    applyAllVisibility();
+                    renderLayersList();
+                    renderActiveDetails();
+                    if (shouldFly) flyToBounds(data.bounds);
+                } catch (err) {
+                    console.error(err);
+                    showError(err.message || "Failed to process dataset.");
+                } finally {
+                    setBusy(false);
+                }
+            }
+
+            // --- UI EVENTS ---
+            els.methodSelect.addEventListener("change", () => {
+                els.lunarLWrapper.classList.toggle("hidden", els.methodSelect.value !== "lunar_lambert");
+            });
+
+            els.stretchSelect.addEventListener("change", () => {
+                const isPhys = els.stretchSelect.value === "physical";
+                els.claheCheck.disabled = isPhys;
+                els.stretchHint.textContent = isPhys
+                    ? "Shared Lommel-Seeliger ceiling: brightness differences across photometric models stay directly visible."
+                    : "Global percentile stretch for crisp detail. Switch to Physical to compare brightness gains across models.";
+            });
+
+            els.lunarLSlider.addEventListener("input", () => {
+                els.lunarLVal.textContent = parseFloat(els.lunarLSlider.value).toFixed(2);
+            });
+
+            els.uploadRunBtn.addEventListener("click", () => {
+                clearError();
+                const zf = zipInput.files[0];
+                const xmlFile = els.xmlInput.files[0];
+                const imgFile = els.imgInput.files[0];
+                incidenceInput.value = "";
+                if (zf) {
+                    if (!checkUploadSize([zf])) return;
+                    state.lastCustomFiles = { type: "zip", zipFile: zf };
+                    runPipeline(state.lastCustomFiles);
+                    return;
+                }
+                if (imgFile && imgFile.name.toLowerCase().endsWith(".zip")) {
+                    if (!checkUploadSize([imgFile])) return;
+                    state.lastCustomFiles = { type: "zip", zipFile: imgFile };
+                    runPipeline(state.lastCustomFiles);
+                    return;
+                }
+                if (!xmlFile || !imgFile) {
+                    showError("Select a PRADAN .zip archive, or both an .xml and .img/.qub file.");
+                    return;
+                }
+                if (!checkUploadSize([xmlFile, imgFile])) return;
+                state.lastCustomFiles = { type: "custom", xmlFile, imgFile };
+                runPipeline(state.lastCustomFiles);
+            });
+
+            els.rerunBtn.addEventListener("click", () => {
+                if (!state.activeKey) return;
+                const rec = state.layers.get(state.activeKey);
+                const band = rec.data.band_info ? parseInt(els.bandSlider.value, 10) : null;
+                runPipeline(rec.source, { band, fly: false });
+            });
+
+            els.bandSlider.addEventListener("input", () => {
+                const rec = state.activeKey ? state.layers.get(state.activeKey) : null;
+                const b = parseInt(els.bandSlider.value, 10);
+                const srcBands = rec?.data?.band_info?.source_bands;
+                const srcIdx = srcBands && b < srcBands.length ? srcBands[b] : b;
+                els.bandLabel.textContent = `Band ${b} (Src #${srcIdx})`;
+            });
+
+            els.bandSlider.addEventListener("change", () => {
+                if (!state.activeKey) return;
+                const rec = state.layers.get(state.activeKey);
+                runPipeline(rec.source, { band: parseInt(els.bandSlider.value, 10), fly: false });
+            });
+
+            function setViewMode(mode) {
+                state.viewMode = mode;
+                const corr = mode === "corrected";
+                els.viewCorrBtn.className = `px-2 py-0.5 rounded font-semibold ${corr ? "bg-cyan-600 text-white" : "text-slate-400 hover:text-white"}`;
+                els.viewRawBtn.className = `px-2 py-0.5 rounded font-semibold ${!corr ? "bg-cyan-600 text-white" : "text-slate-400 hover:text-white"}`;
+                applyAllVisibility();
+            }
+            els.viewCorrBtn.addEventListener("click", () => setViewMode("corrected"));
+            els.viewRawBtn.addEventListener("click", () => setViewMode("raw"));
+
+            els.opacitySlider.addEventListener("input", () => {
+                state.opacity = parseFloat(els.opacitySlider.value);
+                els.opacityVal.textContent = `${Math.round(state.opacity * 100)}%`;
+                applyAllVisibility();
+            });
+
+            els.wacBaseCheck.addEventListener("change", () => {
+                if (els.wacBaseCheck.checked) {
+                    ensureWacLayer().show = true;
+                    updateWacFade();
+                    restackImagery();
+                } else if (state.wacLayer) {
+                    state.wacLayer.show = false;
+                }
+            });
+
+            els.lightingCheck.addEventListener("change", () => {
+                viewer.scene.globe.enableLighting = els.lightingCheck.checked;
+            });
+
+            els.pinsCheck.addEventListener("change", () => {
+                state.showPins = els.pinsCheck.checked;
+                applyAllVisibility();
+            });
+
+            els.fitActiveBtn.addEventListener("click", () => {
+                const rec = state.activeKey ? state.layers.get(state.activeKey) : null;
+                if (rec) flyToBounds(rec.data.bounds);
+            });
+            els.fullMoonBtn.addEventListener("click", flyFullMoon);
+            els.clearLayersBtn.addEventListener("click", () => {
+                for (const key of Array.from(state.layers.keys())) removeLayer(key);
+            });
+
+            // Globe click & hover handlers
+            const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+            handler.setInputAction((click) => {
+                const picked = viewer.scene.pick(click.position);
+                if (Cesium.defined(picked) && picked.id?.featureData) {
+                    const f = picked.id.featureData;
+                    els.featureSection.classList.remove("hidden");
+                    els.featureDetails.innerHTML = `
+                        <div class="font-semibold text-white mb-1.5">${esc(f.name)} <span class="text-[10px] text-slate-400">(${esc(f.instrument)})</span></div>
+                        <div class="grid grid-cols-2 gap-1.5 text-[10px] font-mono">
+                            <div class="rounded bg-slate-950/75 border border-slate-800 px-2 py-1">Lat: ${Number(f.latitude).toFixed(5)}°</div>
+                            <div class="rounded bg-slate-950/75 border border-slate-800 px-2 py-1">Lon: ${Number(f.longitude).toFixed(5)}°</div>
+                            <div class="rounded bg-slate-950/75 border border-slate-800 px-2 py-1">Dist: ${f.descriptor_distance ?? "—"}</div>
+                            <div class="rounded bg-slate-950/75 border border-slate-800 px-2 py-1">Inliers: ${f.inliers ?? "—"}</div>
+                        </div>
+                    `;
+                }
+            }, Cesium.ScreenSpaceEventType.LEFT_CLICK);
+
+            handler.setInputAction((movement) => {
+                const cart = viewer.camera.pickEllipsoid(movement.endPosition, MOON);
+                if (cart) {
+                    const g = Cesium.Cartographic.fromCartesian(cart, MOON);
+                    const lat = Cesium.Math.toDegrees(g.latitude).toFixed(4);
+                    const lon = Cesium.Math.toDegrees(g.longitude).toFixed(4);
+                    els.coordHud.textContent = `Lat ${lat}° • Lon ${lon}°`;
+                } else {
+                    els.coordHud.textContent = "Lat — • Lon —";
+                }
+            }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
+
+            // --- 3D TERRAIN (A + B) INTEGRATION ---
+            const tEls = {
+                modeGlobeBtn: document.getElementById("modeGlobeBtn"),
+                modeTerrainBtn: document.getElementById("modeTerrainBtn"),
+                cesiumContainer: document.getElementById("cesiumContainer"),
+                terrainContainer: document.getElementById("terrainContainer"),
+                terrainEmpty: document.getElementById("terrainEmpty"),
+                terrainBadgeHud: document.getElementById("terrainBadgeHud"),
+                terrainHoverHud: document.getElementById("terrainHoverHud"),
+                terrainResetCamBtn: document.getElementById("terrainResetCamBtn"),
+                terrainModeBadge: document.getElementById("terrainModeBadge"),
+                terrainModeSelect: document.getElementById("terrainModeSelect"),
+                terrainGridSelect: document.getElementById("terrainGridSelect"),
+                terrainAzSlider: document.getElementById("terrainAzSlider"),
+                terrainAzVal: document.getElementById("terrainAzVal"),
+                terrainWeightSlider: document.getElementById("terrainWeightSlider"),
+                terrainWeightVal: document.getElementById("terrainWeightVal"),
+                terrainCutoffInput: document.getElementById("terrainCutoffInput"),
+                dtmFileInput: document.getElementById("dtmFileInput"),
+                dtmXmlInput: document.getElementById("dtmXmlInput"),
+                dtmResInput: document.getElementById("dtmResInput"),
+                dtmClearBtn: document.getElementById("dtmClearBtn"),
+                dtmStatusTag: document.getElementById("dtmStatusTag"),
+                buildTerrainBtn: document.getElementById("buildTerrainBtn"),
+                terrainControlsBox: document.getElementById("terrainControlsBox"),
+                exagSlider: document.getElementById("exagSlider"),
+                exagVal: document.getElementById("exagVal"),
+                exagTrueBtn: document.getElementById("exagTrueBtn"),
+                terrainStatsGrid: document.getElementById("terrainStatsGrid"),
+            };
+
+            let currentViewport = "globe";
+            let currentTexMode = "image";
+
+            function setViewportMode(mode) {
+                currentViewport = mode;
+                const isGlobe = mode === "globe";
+                tEls.cesiumContainer.classList.toggle("hidden", !isGlobe);
+                els.coordHud.classList.toggle("hidden", !isGlobe);
+                tEls.terrainContainer.classList.toggle("hidden", isGlobe);
+
+                tEls.modeGlobeBtn.className = `px-3 py-1 rounded-md font-semibold transition-colors ${isGlobe ? "bg-cyan-600 text-white" : "text-slate-300 hover:text-white"}`;
+                tEls.modeTerrainBtn.className = `px-3 py-1 rounded-md font-semibold transition-colors ${!isGlobe ? "bg-amber-600 text-white" : "text-slate-300 hover:text-white"}`;
+
+                if (isGlobe) {
+                    viewer.resize();
+                } else if (window.LunarTerrainViewer) {
+                    window.LunarTerrainViewer.init(tEls.terrainContainer, {
+                        onHover: (info) => {
+                            if (!info) {
+                                tEls.terrainHoverHud.classList.add("hidden");
+                                return;
+                            }
+                            const unit = info.isMetric ? "m (DTM)" : "m (rel)";
+                            const sign = (!info.isMetric && info.z >= 0) ? "+" : "";
+                            tEls.terrainHoverHud.textContent = `Elev ${sign}${info.z.toFixed(2)} ${unit} • X ${info.xM.toFixed(0)} m, Y ${info.yM.toFixed(0)} m`;
+                            tEls.terrainHoverHud.classList.remove("hidden");
+                        }
+                    });
+                    window.LunarTerrainViewer.resize();
+                }
+            }
+
+            tEls.modeGlobeBtn.addEventListener("click", () => setViewportMode("globe"));
+            tEls.modeTerrainBtn.addEventListener("click", () => setViewportMode("terrain"));
+            tEls.terrainResetCamBtn.addEventListener("click", () => window.LunarTerrainViewer?.resetCamera());
+
+            tEls.terrainAzSlider.addEventListener("input", () => {
+                tEls.terrainAzVal.textContent = `${tEls.terrainAzSlider.value}°`;
+            });
+            tEls.terrainWeightSlider.addEventListener("input", () => {
+                tEls.terrainWeightVal.textContent = parseFloat(tEls.terrainWeightSlider.value).toFixed(1);
+            });
+            tEls.dtmFileInput.addEventListener("change", () => {
+                const f = tEls.dtmFileInput.files[0];
+                tEls.dtmStatusTag.textContent = f ? f.name.slice(0, 18) : "None";
+            });
+            tEls.dtmClearBtn.addEventListener("click", () => {
+                tEls.dtmFileInput.value = "";
+                tEls.dtmXmlInput.value = "";
+                tEls.dtmResInput.value = "";
+                tEls.dtmStatusTag.textContent = "None";
+            });
+
+            tEls.exagSlider.addEventListener("input", () => {
+                const v = parseFloat(tEls.exagSlider.value);
+                tEls.exagVal.textContent = `${v.toFixed(1)}×`;
+                window.LunarTerrainViewer?.setExaggeration(v);
+            });
+            tEls.exagTrueBtn.addEventListener("click", () => {
+                tEls.exagSlider.value = "1";
+                tEls.exagVal.textContent = "1.0×";
+                window.LunarTerrainViewer?.setExaggeration(1);
+            });
+
+            document.querySelectorAll(".tex-mode-btn").forEach(btn => {
+                btn.addEventListener("click", () => {
+                    currentTexMode = btn.dataset.tex;
+                    document.querySelectorAll(".tex-mode-btn").forEach(b => {
+                        const active = b.dataset.tex === currentTexMode;
+                        b.className = `tex-mode-btn py-1 rounded ${active ? "bg-amber-600 text-white font-semibold" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}`;
+                    });
+                    window.LunarTerrainViewer?.setTextureMode(currentTexMode);
+                });
+            });
+
+            // Sync Build button + sun azimuth whenever active layer changes
+            const _origRenderActive = renderActiveDetails;
+            renderActiveDetails = function () {
+                _origRenderActive();
+                const rec = state.activeKey ? state.layers.get(state.activeKey) : null;
+                tEls.buildTerrainBtn.disabled = !rec;
+                const az = rec?.data?.telemetry?.solar_azimuth_deg;
+                if (az !== null && az !== undefined) {
+                    const rounded = Math.round(((az % 360) + 360) % 360);
+                    tEls.terrainAzSlider.value = String(rounded);
+                    tEls.terrainAzVal.textContent = `${rounded}°`;
+                }
+                const inc = rec?.data?.telemetry?.incidence_deg;
+                const incSrc = rec?.data?.telemetry?.incidence_source;
+                if (inc !== null && inc !== undefined) {
+                    incidenceInput.placeholder = `${inc}° (${incSrc === "pds4_xml" ? "XML" : incSrc || "auto"})`;
+                    incidenceSourceTag.textContent = incSrc === "user" ? "Manual" : (incSrc === "default" ? "Default (missing)" : "From XML");
+                    incidenceSourceTag.className = `text-[9px] ${incSrc === "default" ? "text-amber-300" : "text-slate-500"}`;
+                }
+            };
+
+            async function buildTerrain({ switchViewport = true } = {}) {
+                const rec = state.activeKey ? state.layers.get(state.activeKey) : null;
+                if (!rec) return;
+                if (!window.LunarTerrainViewer) {
+                    showError("Three.js terrain module failed to load. Check your internet connection.");
+                    return;
+                }
+                clearError();
+                setBusy(true, `Reconstructing 3D terrain (${rec.instrument})...`);
+                tEls.buildTerrainBtn.disabled = true;
+
+                try {
+                    const fd = new FormData();
+                    const filesToCheck = [tEls.dtmFileInput.files[0], tEls.dtmXmlInput.files[0]];
+                    if (rec.source.type === "preset") {
+                        fd.append("preset_id", rec.source.presetId);
+                    } else if (rec.source.type === "zip") {
+                        filesToCheck.push(rec.source.zipFile);
+                        if (!checkUploadSize(filesToCheck)) return;
+                        fd.append("zip_file", rec.source.zipFile);
+                    } else {
+                        filesToCheck.push(rec.source.xmlFile, rec.source.imgFile);
+                        if (!checkUploadSize(filesToCheck)) return;
+                        fd.append("xml_file", rec.source.xmlFile);
+                        fd.append("img_file", rec.source.imgFile);
+                    }
+                    if (rec.source.type === "preset" && !checkUploadSize(filesToCheck)) return;
+                    fd.append("mode", tEls.terrainModeSelect.value);
+                    fd.append("grid_size", tEls.terrainGridSelect.value);
+                    fd.append("azimuth_deg", tEls.terrainAzSlider.value);
+                    fd.append("sfs_weight", tEls.terrainWeightSlider.value);
+                    fd.append("method", els.methodSelect.value);
+                    fd.append("lunar_lambert_L", els.lunarLSlider.value);
+                    if (incidenceInput.value !== "") fd.append("incidence_deg", incidenceInput.value);
+                    fd.append("destripe", els.destripeCheck.checked ? "true" : "false");
+                    if (tEls.terrainCutoffInput.value) fd.append("cutoff_px", tEls.terrainCutoffInput.value);
+                    if (tEls.dtmResInput.value) fd.append("dtm_resolution_m", tEls.dtmResInput.value);
+                    if (rec.data.band_info) fd.append("band", String(els.bandSlider.value));
+                    if (tEls.dtmFileInput.files[0]) fd.append("dtm_file", tEls.dtmFileInput.files[0]);
+                    if (tEls.dtmXmlInput.files[0]) fd.append("dtm_xml_file", tEls.dtmXmlInput.files[0]);
+
+                    const payload = await safeFetchJson("/api/terrain", { method: "POST", body: fd });
+                    rec.terrainRunId = payload.run_id;
+                    rec.terrainPayload = payload;
+                    if (typeof clearLayerLanding === "function") clearLayerLanding(rec);
+
+                    if (switchViewport || currentViewport === "terrain") {
+                        rec.terrainLoadedInViewer = true;
+                        setViewportMode("terrain");
+                        const loaded = await window.LunarTerrainViewer.loadTerrain(payload, {
+                            textureMode: currentTexMode === "hazard" ? "image" : currentTexMode,
+                            keepCamera: false,
+                        });
+                        tEls.terrainEmpty.classList.add("hidden");
+                        tEls.terrainControlsBox.classList.remove("hidden");
+                        tEls.exagSlider.value = String(loaded.autoExag);
+                        tEls.exagVal.textContent = `${loaded.autoExag.toFixed(1)}×`;
+                    } else {
+                        rec.terrainLoadedInViewer = false;
+                    }
+
+                    showWarnings(payload.warnings);
+                    const s = payload.stats;
+                    const metric = s.is_calibrated_metric;
+                    tEls.terrainModeBadge.textContent = metric ? (s.mode === "fused" ? "A+B Metric" : "B Metric") : "A Relative";
+                    tEls.terrainModeBadge.className = `text-[9px] px-1.5 py-0.5 rounded border ${
+                        metric ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                    }`;
+
+                    tEls.terrainBadgeHud.textContent = `${s.mode_label} • ${payload.physical_width_m}×${payload.physical_height_m} m • ${s.processing_time_ms} ms`;
+                    tEls.terrainBadgeHud.classList.remove("hidden");
+
+                    const unit = metric ? "m" : "m rel";
+                    const rows = [
+                        ["Relief", `${s.elevation_relief_m} ${unit}`],
+                        ["Range", `${s.elevation_min_m}..${s.elevation_max_m}`],
+                        ["Mean Slope", `${s.slope_mean_deg}°`],
+                        ["P95 Slope", `${s.slope_p95_deg}°`],
+                        ["Shading r", `${s.shading_corr_final ?? "—"}`],
+                        ["DTM RMSE", s.dtm_residual_rmse_m !== null ? `${s.dtm_residual_rmse_m} m` : "—"],
+                        ["DTM Align", s.dtm_alignment ? s.dtm_alignment.replace(/_/g, " ") : "None"],
+                        ["DTM Res", s.dtm_resolution_m !== null ? `${s.dtm_resolution_m} m/px` : "—"],
+                    ];
+                    tEls.terrainStatsGrid.innerHTML = rows.map(([k, v]) => `
+                        <div class="rounded bg-slate-950/80 border border-slate-800 px-1.5 py-1">
+                            <span class="text-slate-500">${esc(k)}: </span><span class="text-slate-200">${esc(v)}</span>
+                        </div>
+                    `).join("");
+                    return payload;
+                } catch (err) {
+                    console.error(err);
+                    rec.terrainLoadedInViewer = false;
+                    state.lastTerrainError = err.message || String(err);
+                    showError(state.lastTerrainError);
+                    return null;
+                } finally {
+                    setBusy(false);
+                    tEls.buildTerrainBtn.disabled = !state.activeKey;
+                }
+            }
+            tEls.buildTerrainBtn.addEventListener("click", () => buildTerrain({ switchViewport: true }));
+
+            // --- SAFE LANDING & PDF REPORT INTEGRATION ---
+            const lEls = {
+                safeSlopeInput: document.getElementById("safeSlopeInput"),
+                maxSlopeInput: document.getElementById("maxSlopeInput"),
+                analyzeBtn: document.getElementById("analyzeLandingBtn"),
+                reportBtn: document.getElementById("downloadReportBtn"),
+                verdictBadge: document.getElementById("landingVerdictBadge"),
+                errMsg: document.getElementById("landingErrorMsg"),
+                pdfLink: document.getElementById("landingPdfLink"),
+                resultsBox: document.getElementById("landingResultsBox"),
+                calibTag: document.getElementById("landingCalibTag"),
+                hazardCheck: document.getElementById("hazardOverlayCheck"),
+                barSafe: document.getElementById("barSafe"),
+                barMarginal: document.getElementById("barMarginal"),
+                barHazard: document.getElementById("barHazard"),
+                pctRow: document.getElementById("landingPctRow"),
+                zonesList: document.getElementById("landingZonesList"),
+                texHazardBtn: document.getElementById("texHazardBtn"),
+            };
+            let lastPdfBlobUrl = null;
+
+            function setLandingError(msg) {
+                if (lEls.errMsg) {
+                    lEls.errMsg.textContent = msg || "";
+                    lEls.errMsg.classList.toggle("hidden", !msg);
+                }
+                if (msg && typeof showError === "function") showError(msg);
+            }
+
+            function syncAllLayers() {
+                if (typeof applyAllVisibility === "function") applyAllVisibility();
+                else if (typeof applyLayerVisibility === "function") {
+                    for (const r of state.layers.values()) applyLayerVisibility(r);
+                }
+            }
+
+            function clearLayerLanding(rec) {
+                if (!rec) return;
+                if (rec.hazardLayer) { try { viewer.imageryLayers.remove(rec.hazardLayer, true); } catch (_) {} rec.hazardLayer = null; }
+                for (const z of (rec.zoneEntities || [])) { try { viewer.entities.remove(z); } catch (_) {} }
+                rec.zoneEntities = [];
+                rec.landingData = null;
+                if (lEls.pdfLink) lEls.pdfLink.classList.add("hidden");
+                if (rec.key === state.activeKey) {
+                    try { window.LunarTerrainViewer?.clearHazardOverlay(); } catch (_) {}
+                    renderLandingPanel();
+                }
+            }
+
+            function renderLandingPanel() {
+                const rec = state.activeKey ? state.layers.get(state.activeKey) : null;
+                const ld = rec?.landingData || null;
+                lEls.analyzeBtn.disabled = !rec;
+                lEls.reportBtn.disabled = !rec;
+                if (lEls.texHazardBtn) lEls.texHazardBtn.disabled = !ld;
+                if (!ld) {
+                    lEls.resultsBox.classList.add("hidden");
+                    lEls.verdictBadge.textContent = "Idle";
+                    lEls.verdictBadge.className = "text-[9px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700";
+                    return;
+                }
+                const s = ld.summary;
+                lEls.resultsBox.classList.remove("hidden");
+                lEls.verdictBadge.textContent = s.verdict;
+                const vCls = s.verdict === "Favorable" ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                    : (s.verdict === "Unsuitable" ? "bg-rose-500/15 text-rose-300 border-rose-500/30" : "bg-amber-500/15 text-amber-300 border-amber-500/30");
+                lEls.verdictBadge.className = `text-[9px] px-1.5 py-0.5 rounded border ${vCls}`;
+                lEls.calibTag.textContent = ld.is_calibrated_metric ? "Calibrated Metric (DTM)" : "Preliminary (Mode A SfS)";
+                lEls.calibTag.className = `text-[9px] ${ld.is_calibrated_metric ? "text-emerald-300" : "text-amber-300"}`;
+                lEls.barSafe.style.width = `${s.safe_pct}%`;
+                lEls.barMarginal.style.width = `${s.marginal_pct}%`;
+                lEls.barHazard.style.width = `${s.hazard_pct}%`;
+                lEls.pctRow.innerHTML = `<span class="text-emerald-400">Safe ${s.safe_pct}%</span><span class="text-amber-400">Marg ${s.marginal_pct}%</span><span class="text-rose-400">Haz ${s.hazard_pct}%</span>`;
+                if (!ld.zones.length) {
+                    lEls.zonesList.innerHTML = `<p class="text-[10px] text-slate-500">No safe zones met the slope limits.</p>`;
+                    return;
+                }
+                lEls.zonesList.innerHTML = ld.zones.map(z => `
+                    <button data-rank="${z.rank}" class="zone-btn w-full text-left px-2 py-1.5 rounded-lg bg-slate-950/80 hover:bg-slate-800 border border-slate-800 hover:border-cyan-500/50 transition-colors text-[10px]">
+                        <div class="flex items-center justify-between"><span class="font-semibold text-white">#${z.rank} ${esc(z.name)}</span><span class="font-mono text-emerald-300">${z.score.toFixed(1)}</span></div>
+                        <div class="flex items-center justify-between text-[9px] font-mono text-slate-400 mt-0.5"><span>${z.latitude.toFixed(4)}°N, ${z.longitude.toFixed(4)}°E</span><span>r=${z.safe_radius_m.toFixed(0)}m • ${z.mean_slope_deg.toFixed(1)}°</span></div>
+                    </button>`).join("");
+                lEls.zonesList.querySelectorAll(".zone-btn").forEach(btn => {
+                    btn.addEventListener("click", () => {
+                        const z = ld.zones.find(item => item.rank === parseInt(btn.dataset.rank, 10));
+                        if (!z) return;
+                        if (currentViewport === "terrain" && window.LunarTerrainViewer?.data) window.LunarTerrainViewer.focusZone(z.u, z.v);
+                        else viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(z.longitude, z.latitude, Math.max(180, z.safe_radius_m * 6), MOON), orientation: { heading: 0, pitch: Cesium.Math.toRadians(-90), roll: 0 }, duration: 0.9 });
+                    });
+                });
+            }
+
+            async function runLandingAnalysis() {
+                const rec = state.activeKey ? state.layers.get(state.activeKey) : null;
+                if (!rec) return null;
+                if (typeof clearError === "function") clearError();
+                setLandingError("");
+                let tRunId = rec.terrainRunId;
+                if (!tRunId) {
+                    state.lastTerrainError = "";
+                    const tp = await buildTerrain({ switchViewport: false });
+                    if (!tp) { setLandingError(state.lastTerrainError || "Terrain build aborted (check console)."); return null; }
+                    tRunId = tp.run_id;
+                }
+                if (typeof setBusy === "function") setBusy(true, `Analyzing landing zones (${rec.instrument})...`);
+                lEls.analyzeBtn.disabled = true;
+                lEls.reportBtn.disabled = true;
+                try {
+                    const res = await fetch("/api/landing", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ terrain_run_id: tRunId, safe_slope_deg: parseFloat(lEls.safeSlopeInput.value) || 8, max_slope_deg: parseFloat(lEls.maxSlopeInput.value) || 12, top_k: 5 }),
+                    });
+                    const txt = await res.text();
+                    let ld = null;
+                    try { ld = JSON.parse(txt); } catch (_) {}
+                    if (!res.ok || !ld || ld.error) throw new Error((ld && ld.error) || `HTTP ${res.status}: ${txt.slice(0, 120)}`);
+
+                    clearLayerLanding(rec);
+                    rec.landingData = ld;
+                    state.showHazard = true;
+                    lEls.hazardCheck.checked = true;
+                    renderLandingPanel();
+
+                    try {
+                        const b = ld.bounds || rec.data.bounds;
+                        const rect = Cesium.Rectangle.fromDegrees(b.west, b.south, b.east, b.north);
+                        const hazProvider = await Cesium.SingleTileImageryProvider.fromUrl(ld.hazard_overlay_url, { rectangle: rect });
+                        rec.hazardLayer = viewer.imageryLayers.addImageryProvider(hazProvider);
+                        rec.zoneEntities = (ld.zones || []).map(z => viewer.entities.add({
+                            name: z.name,
+                            position: Cesium.Cartesian3.fromDegrees(z.longitude, z.latitude, 0, MOON),
+                            point: { pixelSize: 13, color: Cesium.Color.fromCssColorString("#0f172a"), outlineColor: Cesium.Color.fromCssColorString("#22d3ee"), outlineWidth: 2, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+                            label: { text: String(z.rank), font: "bold 10px sans-serif", fillColor: Cesium.Color.WHITE, horizontalOrigin: Cesium.HorizontalOrigin.CENTER, verticalOrigin: Cesium.VerticalOrigin.CENTER, disableDepthTestDistance: Number.POSITIVE_INFINITY },
+                        }));
+                        if (typeof restackImagery === "function") restackImagery();
+                        syncAllLayers();
+                    } catch (visErr) { console.warn("Globe hazard overlay skipped:", visErr); }
+
+                    if (currentViewport === "terrain" && window.LunarTerrainViewer?.data) {
+                        try {
+                            await window.LunarTerrainViewer.setHazardOverlay(ld.hazard_overlay_url, ld.zones, true);
+                            currentTexMode = "hazard";
+                            document.querySelectorAll(".tex-mode-btn").forEach(btn => {
+                                const active = btn.dataset.tex === "hazard";
+                                btn.className = `tex-mode-btn py-1 rounded ${active ? "bg-emerald-600 text-white font-semibold" : "bg-slate-800 text-slate-300 hover:bg-slate-700"}`;
+                            });
+                            window.LunarTerrainViewer.setTextureMode("hazard");
+                        } catch (tErr) { console.warn("3D hazard overlay skipped:", tErr); }
+                    }
+                    return ld;
+                } catch (err) {
+                    console.error(err);
+                    setLandingError(err.message || "Landing analysis failed.");
+                    return null;
+                } finally {
+                    if (typeof setBusy === "function") setBusy(false);
+                    renderLandingPanel();
+                }
+            }
+
+            const _origRenderActive2 = renderActiveDetails;
+            renderActiveDetails = function () { _origRenderActive2(); renderLandingPanel(); };
+
+            const _origSetVp = setViewportMode;
+            setViewportMode = async function (mode) {
+                _origSetVp(mode);
+                if (mode === "terrain" && state.activeKey && window.LunarTerrainViewer) {
+                    const rec = state.layers.get(state.activeKey);
+                    if (rec?.terrainPayload && !rec.terrainLoadedInViewer) {
+                        const loaded = await window.LunarTerrainViewer.loadTerrain(rec.terrainPayload, { textureMode: rec.landingData ? "hazard" : "image", keepCamera: false });
+                        rec.terrainLoadedInViewer = true;
+                        tEls.terrainEmpty.classList.add("hidden");
+                        tEls.terrainControlsBox.classList.remove("hidden");
+                        tEls.exagSlider.value = String(loaded.autoExag);
+                        tEls.exagVal.textContent = `${loaded.autoExag.toFixed(1)}×`;
+                    }
+                    if (rec?.landingData && state.showHazard) {
+                        window.LunarTerrainViewer.setHazardOverlay(rec.landingData.hazard_overlay_url, rec.landingData.zones, true).catch(console.warn);
+                    }
+                }
+            };
+
+            lEls.hazardCheck.addEventListener("change", () => {
+                state.showHazard = lEls.hazardCheck.checked;
+                syncAllLayers();
+                const rec = state.activeKey ? state.layers.get(state.activeKey) : null;
+                if (rec?.landingData && window.LunarTerrainViewer?.data) {
+                    if (state.showHazard) window.LunarTerrainViewer.setHazardOverlay(rec.landingData.hazard_overlay_url, rec.landingData.zones, true).catch(console.warn);
+                    else window.LunarTerrainViewer.clearHazardOverlay();
+                }
+            });
+
+            lEls.analyzeBtn.addEventListener("click", runLandingAnalysis);
+
+            lEls.reportBtn.addEventListener("click", async () => {
+                const rec = state.activeKey ? state.layers.get(state.activeKey) : null;
+                if (!rec) return;
+                if (typeof clearError === "function") clearError();
+                setLandingError("");
+                if (!rec.landingData) {
+                    const ld = await runLandingAnalysis();
+                    if (!ld) return;
+                }
+                if (typeof setBusy === "function") setBusy(true, "Generating PDF mission report...");
+                lEls.reportBtn.disabled = true;
+                try {
+                    const res = await fetch("/api/report", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ landing_run_id: rec.landingData.landing_run_id, process_run_id: rec.data?.run_id || null }),
+                    });
+                    if (!res.ok) {
+                        const txt = await res.text();
+                        let msg = `HTTP ${res.status}`;
+                        try { msg = JSON.parse(txt).error || msg; } catch (_) {}
+                        throw new Error(msg);
+                    }
+                    const blob = await res.blob();
+                    const cd = res.headers.get("Content-Disposition") || "";
+                    const m = cd.match(/filename="?([^"]+)"?/i);
+                    const fname = m ? m[1] : `Chandrayaan2_${rec.instrument}_Report.pdf`;
+                    if (lastPdfBlobUrl) URL.revokeObjectURL(lastPdfBlobUrl);
+                    lastPdfBlobUrl = URL.createObjectURL(blob);
+                    if (lEls.pdfLink) {
+                        lEls.pdfLink.href = lastPdfBlobUrl;
+                        lEls.pdfLink.download = fname;
+                        lEls.pdfLink.classList.remove("hidden");
+                    }
+                    const a = document.createElement("a");
+                    a.href = lastPdfBlobUrl;
+                    a.download = fname;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                } catch (err) {
+                    console.error(err);
+                    setLandingError(err.message || "Failed to generate PDF report.");
+                } finally {
+                    if (typeof setBusy === "function") setBusy(false);
+                    renderLandingPanel();
+                }
+            });
+
+            // --- BOOTSTRAP ---
+            try {
+                const health = await safeFetchJson("/api/health");
+                els.uploadCapBadge.textContent = `Max ${health.max_upload_mb} MB`;
+                state.maxUploadMb = health.max_upload_mb || 100;
+                uploadHintNote.innerHTML = `Upload a cropped PRADAN <code>.zip</code> archive, or an unzipped <code>.xml</code> + <code>.img/.qub</code> pair (≤ ${state.maxUploadMb} MB). Full 1–3 GB strips must be cropped locally first.`;
+            } catch (_) {
+                els.healthDot.classList.replace("bg-emerald-400", "bg-amber-400");
+                els.healthLabel.textContent = "API Offline";
+            }
+
+            try {
+                const { presets } = await safeFetchJson("/api/presets");
+                els.presetList.innerHTML = "";
+                if (!presets.length) {
+                    els.presetList.innerHTML = `<p class="text-[11px] text-slate-500">No bundled presets found.</p>`;
+                } else {
+                    for (const p of presets) {
+                        const st = sensorStyle(p.instrument);
+                        const btn = document.createElement("button");
+                        btn.className = "w-full text-left px-2.5 py-2 rounded-lg bg-slate-950/75 hover:bg-slate-800 border border-slate-800 hover:border-cyan-500/40 disabled:opacity-50 transition-colors flex items-center justify-between gap-2";
+                        btn.innerHTML = `
+                            <div class="min-w-0">
+                                <div class="text-xs font-semibold text-white flex items-center gap-1.5">
+                                    <span class="w-2 h-2 rounded-full flex-shrink-0" style="background:${st.css}"></span>
+                                    <span>${esc(p.short_label || p.instrument)}</span>${p.region ? `<span class="text-[9px] px-1.5 py-0.2 rounded border ${p.region === "Crater" ? "bg-amber-500/15 text-amber-300 border-amber-500/30" : "bg-slate-800 text-slate-300 border-slate-700"}">${esc(p.region)}</span>` : ""}
+                                    ${p.is_3d ? `<span class="text-[9px] px-1.5 py-0.2 rounded border ${st.badge}">${p.bands} bands</span>` : ""}${p.has_dtm ? `<span class="text-[9px] px-1.5 py-0.2 rounded border bg-emerald-500/15 text-emerald-300 border-emerald-500/30">A+B DTM</span>` : ""}
+                                </div>
+                                <div class="text-[10px] text-slate-400 truncate mt-0.5">${esc(p.resolution_m)} m/px • ${p.is_3d ? "Hyperspectral" : "Panchromatic"}</div>
+                            </div>
+                            <span class="text-[10px] text-cyan-400 font-semibold flex-shrink-0">Load →</span>
+                        `;
+                        btn.addEventListener("click", () => {
+                            incidenceInput.value = "";
+                            els.destripeCheck.checked = p.instrument.toUpperCase() === "IIRS";
+                            runPipeline({ type: "preset", presetId: p.id, label: p.short_label || p.instrument });
+                        });
+                        els.presetList.appendChild(btn);
+                    }
+                }
+            } catch (err) {
+                els.presetList.innerHTML = `<p class="text-[11px] text-rose-300">Failed to load presets.</p>`;
+            }
+
+            setTimeout(() => {
+                els.loadingScreen.style.opacity = "0";
+                setTimeout(() => els.loadingScreen.remove(), 450);
+            }, 400);
+        });
+    </script>
+    <script type="module" src="/static/terrain_viewer.js"></script>
+</body>
+</html>

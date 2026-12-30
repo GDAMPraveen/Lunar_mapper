@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Product_Observational>
+  <Observation_Area>
+    <Mission_Area>
+      <Product_Parameters>
+        <instrument_name>TMC-2</instrument_name>
+        <pixel_resolution>5.41</pixel_resolution>
+        <solar_incidence>48.233106</solar_incidence>
+        <sun_azimuth>203.756456</sun_azimuth>
+        <emission_angle>0.0</emission_angle>
+        <Refined_Corner_Coordinates>
+          <upper_left_latitude>49.206153</upper_left_latitude>
+          <upper_left_longitude>-4.868478</upper_left_longitude>
+          <upper_right_latitude>49.208309</upper_right_latitude>
+          <upper_right_longitude>-4.495789</upper_right_longitude>
+          <lower_left_latitude>49.009641</lower_left_latitude>
+          <lower_left_longitude>-4.86806</lower_left_longitude>
+          <lower_right_latitude>49.011793</lower_right_latitude>
+          <lower_right_longitude>-4.496571</lower_right_longitude>
+        </Refined_Corner_Coordinates>
+      </Product_Parameters>
+    </Mission_Area>
+  </Observation_Area>
+  <File_Area_Observational>
+    <Array_2D_Image>
+      <offset>0</offset>
+      <axes>2</axes>
+      <Element_Array><data_type>UnsignedLSB2</data_type></Element_Array>
+      <Axis_Array><axis_name>Line</axis_name><elements>1200</elements><sequence_number>1</sequence_number></Axis_Array>
+      <Axis_Array><axis_name>Sample</axis_name><elements>1200</elements><sequence_number>2</sequence_number></Axis_Array>
+    </Array_2D_Image>
+  </File_Area_Observational>
+</Product_Observational>

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Product_Observational>
+  <Observation_Area>
+    <Mission_Area>
+      <Product_Parameters>
+        <instrument_name>OHRC</instrument_name>
+        <pixel_resolution>0.26</pixel_resolution>
+        <solar_incidence>67.362052</solar_incidence>
+        <sun_azimuth>228.867937</sun_azimuth>
+        <emission_angle>0.0</emission_angle>
+        <Refined_Corner_Coordinates>
+          <upper_left_latitude>60.408718</upper_left_latitude>
+          <upper_left_longitude>355.436843</upper_left_longitude>
+          <upper_right_latitude>60.407771</upper_right_latitude>
+          <upper_right_longitude>355.464356</upper_right_longitude>
+          <lower_left_latitude>60.394871</lower_left_latitude>
+          <lower_left_longitude>355.435641</lower_left_longitude>
+          <lower_right_latitude>60.393925</lower_right_latitude>
+          <lower_right_longitude>355.463142</lower_right_longitude>
+        </Refined_Corner_Coordinates>
+      </Product_Parameters>
+    </Mission_Area>
+  </Observation_Area>
+  <File_Area_Observational>
+    <Array_2D_Image>
+      <offset>0</offset>
+      <axes>2</axes>
+      <Element_Array><data_type>UnsignedByte</data_type></Element_Array>
+      <Axis_Array><axis_name>Line</axis_name><elements>1500</elements><sequence_number>1</sequence_number></Axis_Array>
+      <Axis_Array><axis_name>Sample</axis_name><elements>1500</elements><sequence_number>2</sequence_number></Axis_Array>
+    </Array_2D_Image>
+  </File_Area_Observational>
+</Product_Observational>

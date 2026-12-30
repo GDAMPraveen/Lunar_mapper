@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Product_Observational>
+  <Observation_Area>
+    <Mission_Area>
+      <Product_Parameters>
+        <instrument_name>IIRS</instrument_name>
+        <pixel_resolution>86.5</pixel_resolution>
+        <solar_incidence>48.233106</solar_incidence>
+        <sun_azimuth>203.756456</sun_azimuth>
+        <emission_angle>0.0</emission_angle>
+        <source_band_indices>0,17,34,51,68,85,102,119,136,153,170,187,204,221,238,255</source_band_indices>
+        <Refined_Corner_Coordinates>
+          <upper_left_latitude>61.202025</upper_left_latitude>
+          <upper_left_longitude>354.032188</upper_left_longitude>
+          <upper_right_latitude>61.209222</upper_right_latitude>
+          <upper_right_longitude>355.475293</upper_right_longitude>
+          <lower_left_latitude>59.590452</lower_left_latitude>
+          <lower_left_longitude>354.058582</lower_left_longitude>
+          <lower_right_latitude>59.59752</lower_right_latitude>
+          <lower_right_longitude>355.470001</lower_right_longitude>
+        </Refined_Corner_Coordinates>
+      </Product_Parameters>
+    </Mission_Area>
+  </Observation_Area>
+  <File_Area_Observational>
+    <Array_3D_Image>
+      <offset>0</offset>
+      <axes>3</axes>
+      <Element_Array><data_type>UnsignedLSB2</data_type></Element_Array>
+      <Axis_Array><axis_name>Band</axis_name><elements>16</elements><sequence_number>1</sequence_number></Axis_Array>
+      <Axis_Array><axis_name>Line</axis_name><elements>600</elements><sequence_number>2</sequence_number></Axis_Array>
+      <Axis_Array><axis_name>Sample</axis_name><elements>250</elements><sequence_number>3</sequence_number></Axis_Array>
+    </Array_3D_Image>
+  </File_Area_Observational>
+</Product_Observational>
